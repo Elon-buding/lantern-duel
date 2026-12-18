@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Duel — a card game of trump, timing, and nerve</title>
+<meta name="description" content="Lantern Duel is a complete original two-player trick-taking card game against an AI opponent. It plays fully offline in a desktop browser.">
+<style>
+:root{
+  --ink:#f8ecd4; --muted:#cdbb98; --faint:#9c8a68;
+  --felt:#123b31; --felt2:#0b2a23; --panel:rgba(10,32,27,.78);
+  --line:rgba(248,236,212,.18); --gold:#e8b44a; --gold2:#ffdf8e;
+  --ember:#e4572e; --tide:#2e86ab; --leaf:#5da85f; --star:#8e6cc8;
+  --card:#fff8ea; --cardink:#263238; --bad:#ff8a75; --good:#8fe3a8;
+  --shadow:0 18px 45px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font-family:Georgia,"Times New Roman",serif; color:var(--ink);
+  background:
+    radial-gradient(1100px 620px at 50% -10%, rgba(232,180,74,.20), transparent 60%),
+    radial-gradient(900px 700px at 85% 110%, rgba(46,134,171,.18), transparent 60%),
+    linear-gradient(160deg,#17463a,var(--felt) 45%,var(--felt2));
+  min-height:100vh;
+}
+button,select{font:inherit}
+.wrap{max-width:1180px;margin:0 auto;padding:18px 20px 30px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap}
+h1{margin:0;font-size:clamp(30px,4.4vw,50px);letter-spacing:.02em;font-weight:600}
+h1 .flame{color:var(--gold);text-shadow:0 0 22px rgba(232,180,74,.65)}
+.tagline{margin:4px 0 0;color:var(--muted);font-style:italic;font-size:16px}
+.controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn{
+  appearance:none;border:1px solid var(--line);background:rgba(255,248,234,.07);
+  color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer;
+  transition:transform .15s,background .15s,border-color .15s;
+}
+.btn:hover{background:rgba(255,248,234,.14);transform:translateY(-1px)}
+.btn:focus-visible,select:focus-visible,.card:focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+.btn.primary{background:linear-gradient(180deg,var(--gold2),var(--gold));color:#3a2703;border-color:#b9822c;font-weight:700}
+.btn.primary:hover{filter:brightness(1.05)}
+.btn[aria-pressed="true"]{background:var(--gold);color:#3a2703;border-color:#b9822c;font-weight:700}
+.btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+select{background:#0e332a;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:9px 12px;cursor:pointer}
+.scoreboard{
+  display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:stretch;margin:18px 0 12px;
+}
+.score{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 16px;box-shadow:var(--shadow);
+}
+.score .who{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.score .name{font-size:18px;letter-spacing:.06em;text-transform:uppercase}
+.score .pts{font-size:38px;line-height:1;color:var(--gold2);font-variant-numeric:tabular-nums}
+.score .sub{color:var(--muted);font-size:14px;margin-top:5px;display:flex;gap:14px;flex-wrap:wrap}
+.bar{height:8px;border-radius:99px;background:rgba(255,248,234,.12);margin-top:10px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--ember),var(--gold));transition:width .6s ease}
+.score.ai .bar>i{background:linear-gradient(90deg,var(--tide),var(--star))}
+.roundbox{
+  background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:12px 20px;text-align:center;
+  box-shadow:var(--shadow);min-width:210px;display:flex;flex-direction:column;justify-content:center;gap:3px;
+}
+.roundbox .big{font-size:21px}
+.roundbox .small{color:var(--muted);font-size:14px}
+.trumpchip{display:inline-flex;align-items:center;gap:7px;justify-content:center;font-size:16px}
+.dot{width:13px;height:13px;border-radius:50%;display:inline-block;box-shadow:0 0 10px currentColor}
+.table{
+  position:relative;border:1px solid var(--line);border-radius:26px;padding:18px 18px 8px;
+  background:
+    radial-gradient(760px 380px at 50% 42%, rgba(255,223,142,.10), transparent 65%),
+    linear-gradient(180deg,rgba(255,248,234,.045),rgba(0,0,0,.14));
+  box-shadow:var(--shadow), inset 0 0 0 6px rgba(0,0,0,.10);
+}
+.rowlabel{display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin:2px 4px 8px}
+.rowlabel .tokens{letter-spacing:0;text-transform:none;font-size:15px;color:var(--ink)}
+.tokens .pip{color:var(--gold);text-shadow:0 0 8px rgba(232,180,74,.8)}
+.tokens .pip.spent{color:rgba(248,236,212,.22);text-shadow:none}
+.hand{display:flex;gap:10px;justify-content:center;min-height:132px;align-items:flex-start;flex-wrap:wrap}
+.card{
+  width:86px;height:122px;border-radius:12px;border:1px solid rgba(38,50,56,.35);
+  background:linear-gradient(165deg,#fffdf4,var(--card) 55%,#f3e5c8);
+  color:var(--cardink);position:relative;padding:8px 9px;text-align:left;cursor:pointer;
+  box-shadow:0 8px 18px rgba(0,0,0,.35);transition:transform .16s,box-shadow .16s,opacity .16s,filter .16s;
+  flex:0 0 auto;
+}
+.card .corner{font-size:19px;font-weight:700;line-height:1.05}
+.card .corner small{display:block;font-size:15px}
+.card .pipbig{position:absolute;inset:0;display:grid;place-items:center;font-size:44px;opacity:.92}
+.card .suitname{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#6b5b3e}
+.card .boosttag{
+  position:absolute;top:-11px;right:-8px;background:var(--gold);color:#3a2703;font-size:12px;font-weight:700;
+  border-radius:999px;padding:2px 8px;box-shadow:0 4px 10px rgba(0,0,0,.35);transform:rotate(6deg);
+}
+.card.ember{color:var(--ember)} .card.tide{color:var(--tide)}
+.card.leaf{color:var(--leaf)} .card.star{color:var(--star)}
+.card .corner,.card .suitname{color:inherit}
+button.card:hover:not(:disabled){transform:translateY(-12px) rotate(-1deg);box-shadow:0 18px 28px rgba(0,0,0,.42)}
+button.card:disabled{cursor:not-allowed}
+button.card.illegal{opacity:.38;filter:grayscale(.55)}
+button.card.legal{box-shadow:0 8px 18px rgba(0,0,0,.35),0 0 0 2px rgba(255,223,142,.55)}
+.card.back{
+  cursor:default;color:var(--gold2);
+  background:
+    repeating-linear-gradient(45deg,rgba(255,223,142,.14) 0 6px,transparent 6px 12px),
+    linear-gradient(160deg,#274b63,#16283d);
+  border-color:rgba(255,223,142,.4);display:grid;place-items:center;font-size:34px;
+}
+.card.played{cursor:default;animation:deal .38s ease both}
+.card.played.winner{box-shadow:0 0 0 3px var(--gold),0 16px 30px rgba(0,0,0,.45);transform:translateY(-6px) scale(1.04)}
+@keyframes deal{from{opacity:0;transform:translateY(18px) rotate(3deg) scale(.94)}to{opacity:1;transform:none}}
+.center{
+  display:grid;grid-template-columns:1fr auto 1fr;gap:16px;align-items:center;
+  margin:6px auto 10px;max-width:760px;min-height:178px;
+}
+.slot{text-align:center}
+.slot .who{color:var(--muted);font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+.slot .placeholder{
+  width:86px;height:122px;margin:0 auto;border:2px dashed rgba(248,236,212,.28);border-radius:12px;
+  display:grid;place-items:center;color:var(--faint);font-size:13px;padding:8px;
+}
+.slot .card{margin:0 auto}
+.vs{font-size:22px;color:var(--gold);font-style:italic}
+.deckinfo{display:flex;gap:10px;justify-content:center;align-items:center;color:var(--muted);font-size:14px;margin:2px 0 10px;flex-wrap:wrap}
+.minicard{
+  display:inline-grid;place-items:center;width:34px;height:48px;border-radius:6px;vertical-align:middle;
+  background:linear-gradient(165deg,#fffdf4,#f3e5c8);border:1px solid rgba(38,50,56,.35);font-weight:700;font-size:15px;
+}
+.status{
+  text-align:center;font-size:clamp(17px,2.3vw,22px);min-height:34px;margin:8px 6px 4px;
+}
+.status .hint{display:block;font-size:14.5px;color:var(--muted);font-style:italic;margin-top:3px}
+.actions{display:flex;gap:12px;justify-content:center;align-items:center;flex-wrap:wrap;margin:10px 0 14px}
+.lower{display:grid;grid-template-columns:1.25fr .75fr;gap:14px;margin-top:14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 18px;box-shadow:var(--shadow)}
+.panel h2{margin:0 0 8px;font-size:17px;letter-spacing:.07em;text-transform:uppercase;color:var(--gold2)}
+.panel p,.panel li{color:var(--muted);line-height:1.5;font-size:15px}
+.panel ul{margin:6px 0;padding-left:20px}
+#log{list-style:none;margin:0;padding:0;max-height:196px;overflow:auto}
+#log li{padding:5px 0;border-bottom:1px solid rgba(248,236,212,.08);font-size:14.5px}
+#log li:last-child{border-bottom:none}
+#log .win{color:var(--good)} #log .lose{color:var(--bad)}
+dialog{
+  border:1px solid var(--line);border-radius:20px;background:#0e332a;color:var(--ink);
+  max-width:620px;width:calc(100% - 40px);padding:24px 28px;box-shadow:var(--shadow);
+}
+dialog::backdrop{background:rgba(3,14,11,.72)}
+dialog h2{margin-top:0;color:var(--gold2)}
+dialog p,dialog li{color:var(--muted);line-height:1.55}
+.overlay{
+  position:absolute;inset:0;display:none;place-items:center;border-radius:26px;z-index:5;
+  background:rgba(5,22,18,.78);backdrop-filter:blur(3px);padding:20px;
+}
+.overlay.show{display:grid}
+.overlay .sheet{
+  background:#0e332a;border:1px solid var(--line);border-radius:22px;padding:26px 34px;text-align:center;
+  box-shadow:var(--shadow);max-width:520px;
+}
+.overlay h2{margin:0 0 8px;font-size:32px;color:var(--gold2)}
+.overlay p{color:var(--muted);line-height:1.55;margin:6px 0 16px}
+footer{text-align:center;color:var(--faint);font-size:13.5px;margin-top:18px;font-style:italic}
+@media (max-width:820px){
+  .scoreboard{grid-template-columns:1fr 1fr}.roundbox{grid-column:1/-1;order:-1}
+  .lower{grid-template-columns:1fr}
+  .card{width:72px;height:104px}.hand{min-height:114px}
+  .center{grid-template-columns:1fr auto 1fr;gap:8px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="flame">✦</span> Lantern Duel</h1>
+      <p class="tagline">Trump, timing, and nerve — outwit the Keeper of the Lanterns.</p>
+    </div>
+    <div class="controls">
+      <label style="color:var(--muted);font-size:14px">Keeper
+        <select id="difficulty" aria-label="AI difficulty">
+          <option value="casual">Casual</option>
+          <option value="skilled" selected>Skilled</option>
+          <option value="master">Master</option>
+        </select>
+      </label>
+      <button class="btn" id="soundBtn" aria-pressed="false">Sound: off</button>
+      <button class="btn" id="rulesBtn">How to play</button>
+      <button class="btn primary" id="newMatchBtn">New match</button>
+    </div>
+  </header>
+
+  <section class="scoreboard" aria-label="Scores">
+    <div class="score">
+      <div class="who"><span class="name">You</span><span class="pts" id="playerScore">0</span></div>
+      <div class="bar"><i id="playerBar"></i></div>
+      <div class="sub"><span id="playerTricks">Tricks this round: 0</span><span id="playerRoundPts">Round points: 0</span></div>
+    </div>
+    <div class="roundbox">
+      <div class="big" id="roundLabel">Round 1 · Trick 1 of 8</div>
+      <div class="trumpchip" id="trumpLabel"></div>
+      <div class="small">First to 120 points wins the match</div>
+    </div>
+    <div class="score ai">
+      <div class="who"><span class="name">The Keeper</span><span class="pts" id="aiScore">0</span></div>
+      <div class="bar"><i id="aiBar"></i></div>
+      <div class="sub"><span id="aiTricks">Tricks this round: 0</span><span id="aiRoundPts">Round points: 0</span></div>
+    </div>
+  </section>
+
+  <main class="table" id="table">
+    <div class="rowlabel"><span>The Keeper's hand</span><span class="tokens" id="aiTokens"></span></div>
+    <div class="hand" id="aiHand" aria-label="Keeper's cards, face down"></div>
+
+    <div class="center">
+      <div class="slot"><div class="who">Keeper plays</div><div id="aiSlot"></div></div>
+      <div class="vs">vs</div>
+      <div class="slot"><div class="who">You play</div><div id="playerSlot"></div></div>
+    </div>
+
+    <div class="deckinfo" id="deckInfo"></div>
+    <p class="status" id="status" aria-live="polite"></p>
+
+    <div class="actions">
+      <button class="btn" id="boostBtn" aria-pressed="false">✦ Spend a focus token (+3)</button>
+      <span style="color:var(--muted);font-size:14px">Tip: keys 1–8 play a card · B toggles focus</span>
+    </div>
+
+    <div class="rowlabel"><span>Your hand</span><span class="tokens" id="playerTokens"></span></div>
+    <div class="hand" id="playerHand" aria-label="Your cards"></div>
+
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="overlayTitle">
+      <div class="sheet">
+        <h2 id="overlayTitle"></h2>
+        <p id="overlayText"></p>
+        <button class="btn primary" id="overlayBtn"></button>
+      </div>
+    </div>
+  </main>
+
+  <section class="lower">
+    <div class="panel">
+      <h2>Table talk</h2>
+      <ul id="log"></ul>
+    </div>
+    <div class="panel">
+      <h2>The short rules</h2>
+      <ul>
+        <li>40 cards: four suits (Ember, Tide, Leaf, Star), ranks 1–10. Eight cards each per round.</li>
+        <li>Follow the led suit if you can. The round's <b>trump</b> suit beats the led suit; off-suit cards can never win.</li>
+        <li>Win a trick, bank the sum of both cards' ranks, and lead the next trick.</li>
+        <li>Three <b>focus tokens</b> per round: spend one as you play to add +3 to that card.</li>
+        <li>Win five or more tricks for a +10 Lantern bonus. First to 120 takes the match.</li>
+      </ul>
+      <p id="career" style="margin-bottom:0"></p>
+    </div>
+  </section>
+
+  <footer>An original card game. No accounts, no network — the whole duel lives in this one file.</footer>
+</div>
+
+<dialog id="rulesDialog">
+  <h2>How to play Lantern Duel</h2>
+  <p>You face <b>the Keeper</b>, an AI opponent, over a series of rounds. The first side to reach <b>120 points</b> at the end of a round wins the match (if both pass 120, the higher score wins; a tie plays one more round).</p>
+  <ul>
+    <li><b>The deck:</b> 40 cards — Ember ◆, Tide ●, Leaf ▲ and Star ★, ranks 1 to 10 in each suit.</li>
+    <li><b>Each round:</b> both sides are dealt 8 cards. One card is turned up to name the round's <b>trump suit</b>. The round's first leader alternates.</li>
+    <li><b>Each trick:</b> the leader plays any card. The other side <b>must follow suit</b> if they hold a card of the led suit; only then may they trump in or discard.</li>
+    <li><b>Winning a trick:</b> trump cards beat led-suit cards, which beat off-suit cards. Within the same class, the higher effective rank wins. The winner banks <b>both cards' printed ranks</b> as points and leads the next trick.</li>
+    <li><b>Focus tokens:</b> each side holds 3 per round. Spend one while playing a card to give it <b>+3 effective rank</b> for that trick (it does not change the points banked). Timing is everything: a boosted 8 can steal a trick from a 10 — if the Keeper lets it.</li>
+    <li><b>Lantern bonus:</b> winning 5 or more of the 8 tricks adds <b>+10 points</b> at round's end.</li>
+    <li><b>Keeper levels:</b> Casual plays loosely, Skilled counts value and tokens, Master also tracks which high cards have already fallen.</li>
+  </ul>
+  <p>Keyboard: <b>1–8</b> play the card in that position, <b>B</b> toggles spending a focus token.</p>
+  <button class="btn primary" id="closeRules">Back to the table</button>
+</dialog>
+
+<script>
+"use strict";
+/* Lantern Duel — an original trick-taking card game.
+   Pure client-side logic; no network, no assets, works offline from file://. */
+
+var SUITS = [
+  { id:"ember", name:"Ember", symbol:"◆", color:"#e4572e" },
+  { id:"tide",  name:"Tide",  symbol:"●", color:"#2e86ab" },
+  { id:"leaf",  name:"Leaf",  symbol:"▲", color:"#5da85f" },
+  { id:"star",  name:"Star",  symbol:"★", color:"#8e6cc8" }
+];
+var TARGET = 120, HAND_SIZE = 8, TOKENS_PER_ROUND = 3, BOOST = 3, LANTERN_BONUS = 10;
+
+function suitOf(id){ for (var i=0;i<SUITS.length;i++) if (SUITS[i].id===id) return SUITS[i]; return SUITS[0]; }
+function cardName(c){ return c.rank + " of " + suitOf(c.suit).name; }
+
+function buildDeck(){
+  var deck = [];
+  SUITS.forEach(function(s){ for (var r=1;r<=10;r++) deck.push({suit:s.id, rank:r}); });
+  return deck;
+}
+var seededRng = null;
+(function(){
+  try {
+    var m = /[?&]seed=(\d+)/.exec(window.location.search || "");
+    if (m){
+      var a = parseInt(m[1], 10) >>> 0;
+      seededRng = function(){ /* mulberry32: reproducible deals via ?seed=N */
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        var t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+  } catch(e){ seededRng = null; }
+})();
+function shuffle(deck, rng){
+  rng = rng || seededRng || Math.random;
+  for (var i=deck.length-1;i>0;i--){
+    var j = Math.floor(rng()*(i+1)), t = deck[i]; deck[i]=deck[j]; deck[j]=t;
+  }
+  return deck;
+}
+function sortHand(hand){
+  var order = {}; SUITS.forEach(function(s,i){ order[s.id]=i; });
+  hand.sort(function(a,b){ return order[a.suit]-order[b.suit] || a.rank-b.rank; });
+  return hand;
+}
+/* Cards the follower may legally play against a led card. */
+function legalCards(hand, ledCard){
+  if (!ledCard) return hand.slice();
+  var follow = hand.filter(function(c){ return c.suit===ledCard.suit; });
+  return follow.length ? follow : hand.slice();
+}
+/* Class: trump 2 > led suit 1 > off-suit 0. Effective rank breaks ties in class. */
+function cardClass(card, ledSuit, trumpSuit){
+  if (card.suit===trumpSuit) return 2;
+  if (card.suit===ledSuit) return 1;
+  return 0;
+}
+function effectiveRank(play){ return play.card.rank + (play.boost ? BOOST : 0); }
+/* Returns "leader" or "follower". The leader wins exact ties (only possible via boosts). */
+function trickWinner(leadPlay, followPlay, trumpSuit){
+  var ledSuit = leadPlay.card.suit;
+  var lc = cardClass(leadPlay.card, ledSuit, trumpSuit);
+  var fc = cardClass(followPlay.card, ledSuit, trumpSuit);
+  if (fc !== lc) return fc > lc ? "follower" : "leader";
+  return effectiveRank(followPlay) > effectiveRank(leadPlay) ? "follower" : "leader";
+}
+
+/* ---------------- Keeper AI ----------------
+   Chooses {card, boost} from its hand. `seen` holds cards already played
+   this round (Master uses it to judge whether a high card is safe). */
+function aiChoose(state){
+  var hand = state.aiHand, trump = state.trump, diff = state.difficulty;
+  var led = state.current.playerPlay; /* set when the player led */
+  var legal = legalCards(hand, led ? led.card : null);
+  function rnd(){ return Math.random(); }
+  function cheapest(cards){ return cards.slice().sort(function(a,b){return a.rank-b.rank;})[0]; }
+  function priciest(cards){ return cards.slice().sort(function(a,b){return b.rank-a.rank;})[0]; }
+  function bySuit(cards, suit){ return cards.filter(function(c){return c.suit===suit;}); }
+
+  if (diff==="casual" && rnd() < 0.38){
+    return { card: legal[Math.floor(rnd()*legal.length)], boost:false };
+  }
+
+  if (!led){
+    /* Keeper leads. Prefer a strong non-trump; keep trump for stealing. */
+    var nonTrump = legal.filter(function(c){ return c.suit!==trump; });
+    var pool = nonTrump.length ? nonTrump : legal;
+    var high = pool.filter(function(c){ return c.rank>=8; });
+    var pick, boost=false;
+    if (high.length && (diff!=="casual" || rnd()<0.7)){
+      pick = diff==="master" ? cheapest(high) : priciest(high);
+    } else {
+      /* Probe with a mid card from the longest suit. */
+      var counts = {};
+      pool.forEach(function(c){ counts[c.suit]=(counts[c.suit]||0)+1; });
+      var bestSuit = pool.slice().sort(function(a,b){return counts[b.suit]-counts[a.suit];})[0].suit;
+      var inSuit = bySuit(pool, bestSuit).sort(function(a,b){return a.rank-b.rank;});
+      pick = inSuit[Math.floor(inSuit.length/2)];
+      if (diff==="master" && state.seen){
+        /* If every higher card of this suit has fallen, the probe is a winner. */
+        var fallen = state.seen.filter(function(c){return c.suit===pick.suit && c.rank>pick.rank;}).length;
+        if (pick.rank + fallen >= 9) pick = priciest(inSuit);
+      }
+    }
+    if (state.aiTokens>0 && pick.rank>=7 && pick.rank<=8 && state.trick>=5 && rnd()<0.55) boost=true;
+    return { card: pick, boost: boost };
+  }
+
+  /* Keeper follows the player's lead. */
+  var trickValue = led.card.rank;
+  var winners = [], boostWinners = [], losers = [];
+  legal.forEach(function(c){
+    var plain = trickWinner(led, {card:c, boost:false}, trump);
+    var boosted = trickWinner(led, {card:c, boost:true}, trump);
+    if (plain==="follower") winners.push(c);
+    else if (boosted==="follower") boostWinners.push(c);
+    else losers.push(c);
+  });
+  var mustFollow = legal.length && legal[0].suit===led.card.suit && hand.some(function(c){return c.suit===led.card.suit;});
+  var lateRound = state.trick >= 6;
+
+  if (winners.length){
+    var win = cheapest(winners);
+    /* Don't burn a trump 10 to capture a 2 early unless it also sheds risk. */
+    if (!mustFollow && win.suit===trump && win.rank>=9 && trickValue<=3 && !lateRound && losers.length && diff!=="casual"){
+      return { card: cheapest(losers), boost:false };
+    }
+    return { card: win, boost:false };
+  }
+  if (boostWinners.length && state.aiTokens>0){
+    var bw = priciest(boostWinners);
+    var worthIt = trickValue + bw.rank >= 13 || lateRound || (diff==="master" && trickValue>=7);
+    if (worthIt && (diff!=="casual" || rnd()<0.5)) return { card: bw, boost:true };
+  }
+  /* Cannot or will not win: shed the least useful card. */
+  var dumpPool = losers.length ? losers : legal;
+  var offSuitLow = dumpPool.filter(function(c){ return c.suit!==trump; });
+  var dump = cheapest(offSuitLow.length ? offSuitLow : dumpPool);
+  if (diff==="master" && !mustFollow){
+    /* Prefer discarding from a suit we can no longer win. */
+    var hopeless = dumpPool.filter(function(c){
+      return c.suit!==trump && state.seen && state.seen.some(function(s){return s.suit===c.suit && s.rank>=9;});
+    });
+    if (hopeless.length) dump = cheapest(hopeless);
+  }
+  return { card: dump, boost:false };
+}
+
+/* ---------------- Game state ---------------- */
+var state = null;
+var soundOn = false, audioCtx = null;
+var shotMode = /[?&]shot=(start|play|end)/.exec(window.location.search || "");
+shotMode = shotMode ? shotMode[1] : null;
+
+function newMatch(showTitle){
+  state = {
+    difficulty: document.getElementById("difficulty").value,
+    round: 0, trick: 1,
+    playerScore: 0, aiScore: 0,
+    playerHand: [], aiHand: [], trump: null, trumpCard: null, deckLeft: 0,
+    playerTokens: TOKENS_PER_ROUND, aiTokens: TOKENS_PER_ROUND,
+    playerTricks: 0, aiTricks: 0, playerRoundPts: 0, aiRoundPts: 0,
+    leader: "player", current: { playerPlay:null, aiPlay:null },
+    phase: "idle", /* awaitPlayer | aiThinking | trickPause | roundEnd | matchEnd */
+    boostArmed: false, seen: [], lastWinner: null
+  };
+  clearLog();
+  log("A new match begins. First to " + TARGET + " points takes the lanterns.");
+  startRound();
+  if (showTitle){
+    state.phase = "title";
+    render();
+    showOverlay("✦ Lantern Duel",
+      "Outwit the Keeper of the Lanterns in a duel of trump, timing, and nerve. " +
+      "Follow suit if you can, trump in when you cannot, spend focus tokens to bend a trick by +3, " +
+      "and bank both cards' ranks for every trick you take. First to 120 points wins the match.",
+      "Light the lanterns — start", function(){
+        hideOverlay();
+        if (state.leader === "ai") aiLead();
+        else { state.phase = "awaitPlayer"; render(); }
+      });
+  }
+}
+
+function startRound(){
+  state.round += 1;
+  state.trick = 1;
+  state.playerTricks = 0; state.aiTricks = 0;
+  state.playerRoundPts = 0; state.aiRoundPts = 0;
+  state.playerTokens = TOKENS_PER_ROUND; state.aiTokens = TOKENS_PER_ROUND;
+  state.seen = []; state.lastWinner = null; state.boostArmed = false;
+  state.current = { playerPlay:null, aiPlay:null };
+  var deck = shuffle(buildDeck());
+  state.playerHand = sortHand(deck.slice(0, HAND_SIZE));
+  state.aiHand = sortHand(deck.slice(HAND_SIZE, HAND_SIZE*2));
+  state.trumpCard = deck[HAND_SIZE*2];
+  state.trump = state.trumpCard.suit;
+  state.deckLeft = deck.length - HAND_SIZE*2 - 1;
+  state.leader = (state.round % 2 === 1) ? "player" : "ai";
+  hideOverlay();
+  log("— Round " + state.round + ": " + suitOf(state.trump).name + " is trump. " +
+      (state.leader==="player" ? "You lead." : "The Keeper leads."));
+  if (state.leader === "ai") aiLead(); else { state.phase="awaitPlayer"; render(); }
+}
+
+function playerPlayCard(index){
+  if (!state || state.phase !== "awaitPlayer") return;
+  var card = state.playerHand[index];
+  if (!card) return;
+  var led = state.current.aiPlay;
+  var legal = legalCards(state.playerHand, led ? led.card : null);
+  if (legal.indexOf(card) === -1){
+    setStatus("You must follow " + suitOf(led.card.suit).name + " — you still hold that suit.",
+              "Highlighted cards are legal plays.");
+    blip(180, .08);
+    return;
+  }
+  var boost = state.boostArmed && state.playerTokens > 0;
+  if (boost) state.playerTokens -= 1;
+  state.boostArmed = false;
+  state.playerHand.splice(index, 1);
+  state.current.playerPlay = { card: card, boost: boost };
+  state.seen.push(card);
+  blip(520, .06);
+  if (led){ resolveTrick(); }
+  else { state.phase = "aiThinking"; render(); setTimeout(aiFollow, 750); }
+}
+
+function aiLead(){
+  state.phase = "aiThinking"; render();
+  setTimeout(function(){
+    if (!state || state.phase !== "aiThinking") return;
+    var choice = aiChoose(state);
+    playAiCard(choice);
+    state.phase = "awaitPlayer";
+    render();
+  }, 800);
+}
+function aiFollow(){
+  if (!state || state.phase !== "aiThinking") return;
+  var choice = aiChoose(state);
+  playAiCard(choice);
+  resolveTrick();
+}
+function playAiCard(choice){
+  var idx = state.aiHand.indexOf(choice.card);
+  if (idx >= 0) state.aiHand.splice(idx, 1);
+  var boost = !!(choice.boost && state.aiTokens > 0);
+  if (boost) state.aiTokens -= 1;
+  state.current.aiPlay = { card: choice.card, boost: boost };
+  state.seen.push(choice.card);
+  blip(340, .06);
+}
+
+function resolveTrick(){
+  state.phase = "trickPause";
+  var leadIsPlayer = state.leader === "player";
+  var leadPlay = leadIsPlayer ? state.current.playerPlay : state.current.aiPlay;
+  var followPlay = leadIsPlayer ? state.current.aiPlay : state.current.playerPlay;
+  var winnerSide = trickWinner(leadPlay, followPlay, state.trump);
+  var winner = (winnerSide === "leader") === leadIsPlayer ? "player" : "ai";
+  var points = leadPlay.card.rank + followPlay.card.rank;
+  state.lastWinner = winner;
+  if (winner === "player"){
+    state.playerTricks += 1; state.playerRoundPts += points;
+    log("You take the trick with the " + cardName(state.current.playerPlay.card) +
+        (state.current.playerPlay.boost ? " (focused +3)" : "") + " — +" + points + " points.", "win");
+    blip(760, .09);
+  } else {
+    state.aiTricks += 1; state.aiRoundPts += points;
+    log("The Keeper takes the trick with the " + cardName(state.current.aiPlay.card) +
+        (state.current.aiPlay.boost ? " (focused +3)" : "") + " — +" + points + " points.", "lose");
+    blip(240, .09);
+  }
+  render();
+  if (shotMode) return; /* screenshot states hold still */
+  setTimeout(function(){
+    state.current = { playerPlay:null, aiPlay:null };
+    state.lastWinner = null;
+    if (state.playerHand.length === 0 && state.aiHand.length === 0){ endRound(); return; }
+    state.trick += 1;
+    state.leader = winner;
+    if (winner === "ai") aiLead();
+    else { state.phase = "awaitPlayer"; render(); }
+  }, 1350);
+}
+
+function endRound(){
+  var pBonus = state.playerTricks >= 5 ? LANTERN_BONUS : 0;
+  var aBonus = state.aiTricks >= 5 ? LANTERN_BONUS : 0;
+  state.playerScore += state.playerRoundPts + pBonus;
+  state.aiScore += state.aiRoundPts + aBonus;
+  var summary = "Round " + state.round + ": you " + (state.playerRoundPts + pBonus) +
+    " (" + state.playerTricks + " tricks" + (pBonus ? ", +" + pBonus + " Lantern bonus" : "") + ") · Keeper " +
+    (state.aiRoundPts + aBonus) + " (" + state.aiTricks + " tricks" + (aBonus ? ", +" + aBonus + " Lantern bonus" : "") + ").";
+  log(summary);
+  var pDone = state.playerScore >= TARGET, aDone = state.aiScore >= TARGET;
+  if ((pDone || aDone) && state.playerScore !== state.aiScore){
+    state.phase = "matchEnd";
+    var playerWon = state.playerScore > state.aiScore;
+    recordCareer(playerWon);
+    log(playerWon ? "🏮 You win the match " + state.playerScore + "–" + state.aiScore + "!" :
+                    "The Keeper wins the match " + state.aiScore + "–" + state.playerScore + ".",
+        playerWon ? "win" : "lose");
+    render();
+    showOverlay(playerWon ? "🏮 The lanterns are yours" : "The Keeper keeps the lanterns",
+      summary + " Final score — You " + state.playerScore + " · Keeper " + state.aiScore + ".",
+      "Play another match", function(){ newMatch(false); });
+  } else {
+    state.phase = "roundEnd";
+    render();
+    showOverlay("Round " + state.round + " complete",
+      summary + " Match score — You " + state.playerScore + " · Keeper " + state.aiScore +
+      ". First to " + TARGET + ".",
+      "Deal round " + (state.round + 1), startRound);
+  }
+}
+
+/* ---------------- Rendering ---------------- */
+function $(id){ return document.getElementById(id); }
+function cardHTML(card, boost, extraClass){
+  var s = suitOf(card.suit);
+  return '<div class="card played ' + card.suit + (extraClass ? " " + extraClass : "") + '" aria-label="' + cardName(card) + '">' +
+    (boost ? '<span class="boosttag">+3 focus</span>' : "") +
+    '<div class="corner">' + card.rank + '<small>' + s.symbol + '</small></div>' +
+    '<div class="pipbig">' + s.symbol + '</div>' +
+    '<div class="suitname">' + s.name + '</div></div>';
+}
+function tokenPips(left){
+  var out = "Focus ";
+  for (var i=0;i<TOKENS_PER_ROUND;i++)
+    out += '<span class="pip' + (i<left ? "" : " spent") + '">✦</span> ';
+  return out;
+}
+function setStatus(main, hint){
+  $("status").innerHTML = main + (hint ? '<span class="hint">' + hint + '</span>' : "");
+}
+function render(){
+  if (!state) return;
+  $("playerScore").textContent = state.playerScore;
+  $("aiScore").textContent = state.aiScore;
+  $("playerBar").style.width = Math.min(100, state.playerScore / TARGET * 100) + "%";
+  $("aiBar").style.width = Math.min(100, state.aiScore / TARGET * 100) + "%";
+  $("playerTricks").textContent = "Tricks this round: " + state.playerTricks;
+  $("aiTricks").textContent = "Tricks this round: " + state.aiTricks;
+  $("playerRoundPts").textContent = "Round points: " + state.playerRoundPts;
+  $("aiRoundPts").textContent = "Round points: " + state.aiRoundPts;
+  $("roundLabel").textContent = "Round " + state.round + " · Trick " + Math.min(state.trick, HAND_SIZE) + " of " + HAND_SIZE;
+  var ts = suitOf(state.trump);
+  $("trumpLabel").innerHTML = '<span class="dot" style="background:' + ts.color + ';color:' + ts.color + '"></span> Trump: ' + ts.name + " " + ts.symbol;
+  $("playerTokens").innerHTML = tokenPips(state.playerTokens);
+  $("aiTokens").innerHTML = tokenPips(state.aiTokens);
+  var tc = state.trumpCard;
+  $("deckInfo").innerHTML =
+    '<span>Turned-up trump card: <span class="minicard" style="color:' + ts.color + '">' + tc.rank + ts.symbol + '</span></span>' +
+    '<span>·</span><span>' + state.deckLeft + ' cards rest in the deck</span>' +
+    '<span>·</span><span>' + (state.leader==="player" ? "You lead this trick" : "The Keeper leads this trick") + '</span>';
+
+  /* Keeper hand (backs) */
+  var aiHTML = "";
+  for (var i=0;i<state.aiHand.length;i++) aiHTML += '<div class="card back" aria-hidden="true">✦</div>';
+  $("aiHand").innerHTML = aiHTML || '<div style="color:var(--faint);padding:44px 0">No cards left</div>';
+
+  /* Center slots */
+  $("aiSlot").innerHTML = state.current.aiPlay
+    ? cardHTML(state.current.aiPlay.card, state.current.aiPlay.boost, state.lastWinner==="ai" ? "winner" : "")
+    : '<div class="placeholder">waiting…</div>';
+  $("playerSlot").innerHTML = state.current.playerPlay
+    ? cardHTML(state.current.playerPlay.card, state.current.playerPlay.boost, state.lastWinner==="player" ? "winner" : "")
+    : '<div class="placeholder">your card</div>';
+
+  /* Player hand */
+  var led = state.current.aiPlay;
+  var legal = legalCards(state.playerHand, led ? led.card : null);
+  var myTurn = state.phase === "awaitPlayer";
+  $("playerHand").innerHTML = state.playerHand.map(function(card, idx){
+    var s = suitOf(card.suit);
+    var isLegal = legal.indexOf(card) !== -1;
+    var cls = "card " + card.suit + (myTurn ? (isLegal ? " legal" : " illegal") : "");
+    return '<button type="button" class="' + cls + '" data-idx="' + idx + '"' +
+      (myTurn ? "" : " disabled") +
+      ' aria-label="Play the ' + cardName(card) + (isLegal ? "" : " (illegal: must follow suit)") + '">' +
+      '<div class="corner">' + card.rank + '<small>' + s.symbol + '</small></div>' +
+      '<div class="pipbig">' + s.symbol + '</div>' +
+      '<div class="suitname">' + s.name + '</div></button>';
+  }).join("") || '<div style="color:var(--faint);padding:44px 0">No cards left</div>';
+  Array.prototype.forEach.call($("playerHand").querySelectorAll("button.card"), function(btn){
+    btn.addEventListener("click", function(){ playerPlayCard(parseInt(btn.getAttribute("data-idx"), 10)); });
+  });
+
+  /* Boost button */
+  var bb = $("boostBtn");
+  bb.disabled = !(myTurn && state.playerTokens > 0);
+  bb.setAttribute("aria-pressed", state.boostArmed ? "true" : "false");
+  bb.textContent = state.playerTokens > 0
+    ? (state.boostArmed ? "✦ Focus armed — next card gets +3 (click to cancel)"
+                        : "✦ Spend a focus token (+3) — " + state.playerTokens + " left")
+    : "✦ No focus tokens left this round";
+
+  /* Status line */
+  if (state.phase === "awaitPlayer"){
+    if (led){
+      var mustFollow = legal.length && legal[0].suit === led.card.suit &&
+        state.playerHand.some(function(c){ return c.suit===led.card.suit; });
+      setStatus("The Keeper led the " + cardName(led.card) + (led.boost ? " with focus (+3)" : "") + ". Your move.",
+        mustFollow ? "You must follow " + suitOf(led.card.suit).name + ". Trump (" + ts.name + ") would be illegal while you hold the led suit."
+                   : "You hold no " + suitOf(led.card.suit).name + " — trump in with " + ts.name + " to steal it, or discard low.");
+    } else {
+      setStatus("You lead this trick.", "High cards bank points if they hold; a low lead can bait out the Keeper's trump.");
+    }
+  } else if (state.phase === "aiThinking"){
+    setStatus("The Keeper is considering…", "");
+  } else if (state.phase === "trickPause"){
+    setStatus(state.lastWinner === "player" ? "The trick is yours." : "The Keeper takes it.",
+              state.lastWinner === "player" ? "You lead the next trick." : "The Keeper leads the next trick.");
+  } else if (state.phase === "title"){
+    setStatus("Welcome to the table.", "Press start when you are ready — the Keeper is patient, but not kind.");
+  } else if (state.phase === "roundEnd"){
+    setStatus("Round complete.", "");
+  } else if (state.phase === "matchEnd"){
+    setStatus("Match complete.", "");
+  }
+  renderCareer();
+}
+
+function log(text, cls){
+  var li = document.createElement("li");
+  if (cls) li.className = cls;
+  li.textContent = text;
+  var list = $("log");
+  list.insertBefore(li, list.firstChild);
+  while (list.children.length > 40) list.removeChild(list.lastChild);
+}
+function clearLog(){ $("log").innerHTML = ""; }
+
+var overlayAction = null;
+function showOverlay(title, text, buttonLabel, action){
+  $("overlayTitle").textContent = title;
+  $("overlayText").textContent = text;
+  $("overlayBtn").textContent = buttonLabel;
+  overlayAction = action;
+  $("overlay").classList.add("show");
+  $("overlayBtn").focus();
+}
+function hideOverlay(){ $("overlay").classList.remove("show"); overlayAction = null; }
+
+function career(){
+  try { return JSON.parse(localStorage.getItem("lantern-duel-career") || '{"won":0,"lost":0}'); }
+  catch(e){ return {won:0, lost:0}; }
+}
+function recordCareer(playerWon){
+  try {
+    var c = career();
+    if (playerWon) c.won += 1; else c.lost += 1;
+    localStorage.setItem("lantern-duel-career", JSON.stringify(c));
+  } catch(e){ /* storage unavailable (some file:// setups) — career line just won't persist */ }
+}
+function renderCareer(){
+  var c = career();
+  $("career").textContent = (c.won + c.lost) > 0
+    ? "Career at this table: " + c.won + " match" + (c.won===1?"":"es") + " won, " + c.lost + " lost."
+    : "";
+}
+
+/* ---------------- Sound (optional, off by default) ---------------- */
+function blip(freq, dur){
+  if (!soundOn) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    var o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; o.type = "sine";
+    g.gain.setValueAtTime(.12, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, audioCtx.currentTime + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + dur);
+  } catch(e){ /* no audio — game continues silently */ }
+}
+
+/* ---------------- Wiring ---------------- */
+$("newMatchBtn").addEventListener("click", function(){ newMatch(false); });
+$("difficulty").addEventListener("change", function(){
+  if (state) state.difficulty = this.value;
+  log("The Keeper now plays at " + this.value + " level.");
+});
+$("boostBtn").addEventListener("click", function(){
+  if (!state || state.phase !== "awaitPlayer" || state.playerTokens <= 0) return;
+  state.boostArmed = !state.boostArmed;
+  render();
+});
+$("overlayBtn").addEventListener("click", function(){ if (overlayAction) overlayAction(); });
+$("rulesBtn").addEventListener("click", function(){ $("rulesDialog").showModal(); });
+$("closeRules").addEventListener("click", function(){ $("rulesDialog").close(); });
+$("soundBtn").addEventListener("click", function(){
+  soundOn = !soundOn;
+  this.textContent = "Sound: " + (soundOn ? "on" : "off");
+  this.setAttribute("aria-pressed", soundOn ? "true" : "false");
+  if (soundOn) blip(660, .08);
+});
+document.addEventListener("keydown", function(e){
+  if (!state || $("rulesDialog").open) return;
+  if (e.key >= "1" && e.key <= "8") playerPlayCard(parseInt(e.key, 10) - 1);
+  else if (e.key === "b" || e.key === "B") $("boostBtn").click();
+  else if ((e.key === "n" || e.key === "N") && state.phase === "matchEnd") newMatch(false);
+});
+
+newMatch(true);
+/* Deterministic screenshot states (?shot=start|play|end&seed=N), used for screenshots/. */
+if (shotMode === "play"){
+  hideOverlay();
+  state.playerScore = 47; state.aiScore = 39;
+  state.phase = "awaitPlayer";
+  var bestIdx = 0;
+  state.playerHand.forEach(function(c, i){ if (c.rank > state.playerHand[bestIdx].rank) bestIdx = i; });
+  playerPlayCard(bestIdx);       /* player leads their strongest card */
+  aiFollow();                    /* Keeper answers immediately; trick resolves and holds */
+} else if (shotMode === "end"){
+  hideOverlay();
+  state.playerScore = 132; state.aiScore = 118;
+  state.playerTricks = 5; state.aiTricks = 3;
+  state.phase = "matchEnd";
+  render();
+  showOverlay("🏮 The lanterns are yours",
+    "Round 3: you 58 (5 tricks, +10 Lantern bonus) · Keeper 41 (3 tricks). Final score — You 132 · Keeper 118.",
+    "Play another match", function(){ newMatch(false); });
+}
+</script>
+</body>
+</html>
